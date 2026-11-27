@@ -20,15 +20,21 @@ $ npm install
 $ npm run dev
 ```
 
-### Build
+### Build & Setup Installers
 
 ```bash
-# For windows
-$ npm run build:win
+# Windows setup (.exe in dist/)
+$ npm run setup
+# or without bumping package version:
+$ npm run build:win:current
 
-# For macOS
-$ npm run build:mac
+# macOS setup (.dmg & .zip in dist/ — must be run on macOS)
+$ npm run setup:mac
+# or without bumping package version:
+$ npm run build:mac:current
 
-# For Linux
+# Linux setup
 $ npm run build:linux
 ```
+
+> **Note for Windows users:** macOS `.dmg` installers require Apple's `hdiutil` tool and can only be packaged on macOS. You can generate both macOS (`.dmg`/`.zip`) and Windows (`.exe`) installers automatically via the GitHub Actions workflow in `.github/workflows/build.yml`.

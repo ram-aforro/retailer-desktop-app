@@ -1,8 +1,8 @@
-import { app, shell, BrowserWindow, ipcMain, session } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, Menu, session, systemPreferences } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { initUpdater } from './updater'
+import { checkForUpdates, initUpdater } from './updater'
 
 const WEB_APP_ORIGIN = 'https://aforro-retailer-web-production-5b8f.up.railway.app'
 const WEBVIEW_PARTITION = 'persist:aforro-retailer'
@@ -44,8 +44,63 @@ function configureWebviewSession(): void {
 
   webviewSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const origin = details.requestingUrl || webContents.getURL()
-    callback(ALLOWED_WEB_PERMISSIONS.has(permission) && isTrustedAppOrigin(origin))
+    if (!ALLOWED_WEB_PERMISSIONS.has(permission) || !isTrustedAppOrigin(origin)) {
+      callback(false)
+      return
+    }
+
+    if (process.platform === 'darwin' && permission === 'media') {
+      const mediaTypes =
+        'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : []
+      const checks: Promise<boolean>[] = []
+      if (mediaTypes.length === 0 || mediaTypes.includes('video')) {
+        checks.push(systemPreferences.askForMediaAccess('camera'))
+      }
+      if (mediaTypes.length === 0 || mediaTypes.includes('audio')) {
+        checks.push(systemPreferences.askForMediaAccess('microphone'))
+      }
+      void Promise.all(checks)
+        .then((results) => callback(results.every(Boolean)))
+        .catch(() => callback(false))
+      return
+    }
+
+    callback(true)
   })
+}
+
+function setupMacApplicationMenu(): void {
+  if (process.platform !== 'darwin') {
+    return
+  }
+
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        {
+          label: 'Check for Updates...',
+          click: () => {
+            void checkForUpdates(true)
+          }
+        },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' }
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function attachWebviewHandlers(): void {
@@ -142,6 +197,11 @@ app.whenReady().then(() => {
 
   configureWebviewSession()
   attachWebviewHandlers()
+  setupMacApplicationMenu()
+
+  if (process.platform === 'darwin' && !app.isPackaged && app.dock) {
+    app.dock.setIcon(icon)
+  }
 
   const mainWindow = createWindow()
   initUpdater(mainWindow)
