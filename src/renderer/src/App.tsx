@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react'
-import { VERSION_CHANGELOG } from '../../shared/changelog'
+import { useCallback, useEffect, useState } from 'react'
 import type { UpdaterStateSnapshot } from '../../shared/updater'
+import { LoadingScreen } from './components/LoadingScreen'
 import { UpdateNotificationModal } from './components/UpdateNotificationModal'
+import { WebAppFrame, type WebAppTheme } from './components/WebAppFrame'
 import { WhatsNewModal } from './components/WhatsNewModal'
+
+const LIVE_INVENTORY_URL = 'https://aforro-retailer-web-production-5b8f.up.railway.app/inventory'
+const LOADING_SCREEN_DURATION_MS = 5000
 
 const INITIAL_UPDATER_STATE: UpdaterStateSnapshot = {
   appVersion: '0.0.1',
@@ -19,6 +23,8 @@ function App(): React.JSX.Element {
   const [updaterState, setUpdaterState] = useState<UpdaterStateSnapshot>(INITIAL_UPDATER_STATE)
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null)
   const [showDownloadModal, setShowDownloadModal] = useState(false)
+  const [showLoadingScreen, setShowLoadingScreen] = useState(true)
+  const [webTheme, setWebTheme] = useState<WebAppTheme>('light')
 
   useEffect(() => {
     let active = true
@@ -39,6 +45,10 @@ function App(): React.JSX.Element {
       active = false
       unsubscribe()
     }
+  }, [])
+
+  const handleLoadingComplete = useCallback((): void => {
+    setShowLoadingScreen(false)
   }, [])
 
   const availableVersion = updaterState.availableUpdate?.version ?? null
@@ -65,69 +75,64 @@ function App(): React.JSX.Element {
     void window.api.updater.dismissWhatsNew()
   }
 
-  const currentVersionNotes =
-    updaterState.whatsNew?.releaseNotes ?? VERSION_CHANGELOG[updaterState.appVersion] ?? []
+  const isDarkTheme = webTheme === 'dark'
 
   return (
-    <div className="flex h-screen w-full flex-col justify-between bg-slate-950/80 text-slate-100">
-      {/* Top Bar */}
-      <header className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/70 px-6 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          <span className="text-sm font-semibold tracking-wide text-white">Retailer Desktop</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {updaterState.availableUpdate && (
-            <button
-              type="button"
-              onClick={handleStartUpdate}
-              disabled={isDownloadingOrDownloaded}
-              className="cursor-pointer rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {updaterState.status === 'downloaded'
-                ? 'Restarting to install...'
-                : updaterState.status === 'downloading'
-                  ? `Updating (${updaterState.progress?.percent ?? 0}%)`
-                  : `Update (v${updaterState.availableUpdate.version})`}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex flex-1 flex-col items-center justify-center px-6 py-8">
-        <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900/75 p-8 shadow-xl backdrop-blur-md">
-          <h1 className="text-3xl font-bold text-white">Retailer Desktop</h1>
-          <p className="mt-2 text-sm text-slate-300">Your desktop application is ready.</p>
-
-          {currentVersionNotes.length > 0 && (
-            <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-              <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                Current version changes (v{updaterState.appVersion})
-              </p>
-              <ul className="mt-2 space-y-1.5 text-sm text-slate-200">
-                {currentVersionNotes.map((note, index) => (
-                  <li key={`${index}-${note}`} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-400" />
-                    <span>{note}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {updaterState.error && !updaterState.availableUpdate && (
-            <p className="mt-4 text-xs text-rose-300">Update check error: {updaterState.error}</p>
-          )}
-        </div>
+    <div
+      className={`flex h-screen w-full flex-col justify-between transition-colors duration-200 ${
+        isDarkTheme ? 'bg-black text-slate-100' : 'bg-white text-slate-900'
+      }`}
+    >
+      {/* Main Content: Live Web App Frame */}
+      <main className="relative flex min-h-0 flex-1 overflow-hidden">
+        <WebAppFrame url={LIVE_INVENTORY_URL} onThemeChange={setWebTheme} />
       </main>
 
       {/* Bottom Version Bar */}
-      <footer className="flex items-center justify-between border-t border-slate-800/80 bg-slate-900/70 px-6 py-2.5 text-xs text-slate-400 backdrop-blur-md">
-        <span>Retailer Desktop</span>
-        <span className="font-mono text-slate-300">Version {updaterState.appVersion}</span>
+      <footer
+        className={`flex items-center justify-between border-t px-4 py-1.5 text-xs transition-colors duration-200 ${
+          isDarkTheme
+            ? 'border-neutral-800 bg-black text-slate-300'
+            : 'border-slate-200 bg-white text-slate-600'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <span>&copy; 2026 Aforro Retailer. All rights reserved.</span>
+          <span className={isDarkTheme ? 'text-neutral-600' : 'text-slate-300'}>|</span>
+          <span className={`font-mono ${isDarkTheme ? 'text-slate-200' : 'text-slate-800'}`}>
+            v{updaterState.appVersion}
+          </span>
+        </div>
+
+        {(updaterState.error && !updaterState.availableUpdate) || updaterState.availableUpdate ? (
+          <div className="flex items-center gap-3">
+            {updaterState.error && !updaterState.availableUpdate && (
+              <span className={isDarkTheme ? 'text-rose-400' : 'text-rose-600'}>
+                Update check error: {updaterState.error}
+              </span>
+            )}
+            {updaterState.availableUpdate && (
+              <button
+                type="button"
+                onClick={handleStartUpdate}
+                disabled={isDownloadingOrDownloaded}
+                className="cursor-pointer rounded-md bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {updaterState.status === 'downloaded'
+                  ? 'Restarting to install...'
+                  : updaterState.status === 'downloading'
+                    ? `Updating (${updaterState.progress?.percent ?? 0}%)`
+                    : `Update (v${updaterState.availableUpdate.version})`}
+              </button>
+            )}
+          </div>
+        ) : null}
       </footer>
+
+      {/* Initial 5-Second Loading Screen */}
+      {showLoadingScreen && (
+        <LoadingScreen durationMs={LOADING_SCREEN_DURATION_MS} onComplete={handleLoadingComplete} />
+      )}
 
       {/* Modals */}
       <UpdateNotificationModal

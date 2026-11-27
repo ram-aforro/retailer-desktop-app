@@ -1,20 +1,105 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { initUpdater } from './updater'
 
+const WEB_APP_ORIGIN = 'https://aforro-retailer-web-production-5b8f.up.railway.app'
+const WEBVIEW_PARTITION = 'persist:aforro-retailer'
+
+const ALLOWED_WEB_PERMISSIONS = new Set([
+  'clipboard-read',
+  'clipboard-sanitized-write',
+  'display-capture',
+  'fileSystem',
+  'fullscreen',
+  'geolocation',
+  'geolocation-approximate',
+  'idle-detection',
+  'local-fonts',
+  'media',
+  'mediaKeySystem',
+  'notifications',
+  'persistent-storage',
+  'screen-wake-lock',
+  'speaker-selection',
+  'storage-access',
+  'window-management'
+])
+
+function isTrustedAppOrigin(origin: string): boolean {
+  try {
+    return new URL(origin).origin === WEB_APP_ORIGIN
+  } catch {
+    return false
+  }
+}
+
+function configureWebviewSession(): void {
+  const webviewSession = session.fromPartition(WEBVIEW_PARTITION)
+
+  webviewSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    return ALLOWED_WEB_PERMISSIONS.has(permission) && isTrustedAppOrigin(requestingOrigin)
+  })
+
+  webviewSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const origin = details.requestingUrl || webContents.getURL()
+    callback(ALLOWED_WEB_PERMISSIONS.has(permission) && isTrustedAppOrigin(origin))
+  })
+}
+
+function attachWebviewHandlers(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() !== 'webview') {
+      return
+    }
+
+    contents.setWindowOpenHandler((details) => {
+      const targetUrl = details.url
+      const isAppOrBlobPopup =
+        targetUrl === 'about:blank' ||
+        targetUrl.startsWith('blob:') ||
+        targetUrl.startsWith('data:') ||
+        targetUrl.startsWith(WEB_APP_ORIGIN) ||
+        details.features.trim().length > 0
+
+      if (isAppOrBlobPopup) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            autoHideMenuBar: true,
+            width: 1024,
+            height: 768,
+            webPreferences: {
+              partition: WEBVIEW_PARTITION
+            }
+          }
+        }
+      }
+
+      if (targetUrl.startsWith('https://') || targetUrl.startsWith('http://')) {
+        void shell.openExternal(targetUrl)
+      }
+
+      return { action: 'deny' }
+    })
+  })
+}
+
 function createWindow(): BrowserWindow {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 1280,
+    height: 800,
+    minWidth: 900,
+    minHeight: 650,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      webviewTag: true
     }
   })
 
@@ -54,6 +139,9 @@ app.whenReady().then(() => {
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
+
+  configureWebviewSession()
+  attachWebviewHandlers()
 
   const mainWindow = createWindow()
   initUpdater(mainWindow)

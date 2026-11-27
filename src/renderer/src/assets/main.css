@@ -164,3 +164,19 @@ code {
     display: none;
   }
 }
+
+@keyframes store-scan-line {
+  0%,
+  100% {
+    transform: translateY(-9px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(9px);
+    opacity: 0.9;
+  }
+}
+
+.animate-store-scan-line {
+  animation: store-scan-line 1.6s ease-in-out infinite;
+}
