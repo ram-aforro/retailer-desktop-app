@@ -1,0 +1,4 @@
+provider: github
+owner: ram-aforro
+repo: retailer-desktop-app
+updaterCacheDirName: retailer-desktop-app-updater
